@@ -1,0 +1,390 @@
+@if (!auth.isAuthenticated()) {
+  <app-login-screen
+    [loading]="auth.loading()"
+    [errorMsg]="auth.error()"
+    (loginPassword)="loginWithPassword($event)"
+    (loginWallet)="connectWallet()"
+  ></app-login-screen>
+} @else {
+<div class="app-shell">
+  <!-- Thanh tiêu đề xanh lá trên cùng -->
+  <header class="top-header">
+    <div class="header-left">
+      <div class="brand-logo">📋</div>
+      <span class="brand-title">Công việc</span>
+      <span class="brand-sub">⛓ Blockchain Audit</span>
+    </div>
+
+    <div class="header-right">
+      <div class="header-search">
+        <span class="search-icon">🔍</span>
+        <input
+          type="text"
+          placeholder="Tìm kiếm công việc, mã task..."
+          [ngModel]="searchQuery()"
+          (ngModelChange)="searchQuery.set($event)"
+        />
+      </div>
+
+      @if (auth.isAuthenticated()) {
+        <button class="wallet-pill connected" (click)="logout()" title="Nhấn để đăng xuất">
+          <span class="wallet-dot"></span>
+          <span>{{ auth.isAdmin() ? '👑 Admin' : '👤 Nhân viên' }} · {{ auth.displayName() }}</span>
+          <span class="logout-hint">Đăng xuất</span>
+        </button>
+      } @else {
+        <button class="wallet-pill" [disabled]="auth.loading()" (click)="connectWallet()">
+          🦊 {{ auth.loading() ? 'Đang ký MetaMask...' : 'Kết nối ví MetaMask' }}
+        </button>
+      }
+    </div>
+  </header>
+
+  <div class="app-body">
+    <!-- Thanh điều hướng bên trái -->
+    <aside class="sidebar">
+      @if (!auth.isAuthenticated() || auth.isAdmin()) {
+        <div class="sidebar-cta">
+          <button class="btn-add-task" (click)="openCreateModal()">
+            <span>+ Thêm công việc</span>
+          </button>
+          <button class="btn-add-dropdown" (click)="openCreateModal()">▾</button>
+        </div>
+      }
+
+      <nav class="sidebar-nav">
+        <button class="nav-item" [class.active]="activeNav() === 'overview'" (click)="activeNav.set('overview')">
+          <span class="nav-icon">🏠</span>
+          <span>Tổng quan</span>
+        </button>
+        <button class="nav-item" [class.active]="activeNav() === 'my-tasks'" (click)="activeNav.set('my-tasks')">
+          <span class="nav-icon">👤</span>
+          <span>Việc của tôi</span>
+        </button>
+        <button class="nav-item" [class.active]="activeNav() === 'assigned-by-me'" (click)="activeNav.set('assigned-by-me')">
+          <span class="nav-icon">👥</span>
+          <span>Việc tôi giao</span>
+        </button>
+        <button class="nav-item" [class.active]="activeNav() === 'reports'" (click)="activeNav.set('reports')">
+          <span class="nav-icon">📊</span>
+          <span>Báo cáo &amp; Audit</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-search">
+        <input
+          type="text"
+          placeholder="Tìm kiếm"
+          [ngModel]="sidebarSearch()"
+          (ngModelChange)="sidebarSearch.set($event)"
+        />
+      </div>
+
+      <div class="sidebar-tree">
+        <div class="tree-group">
+          <div class="tree-header" (click)="personalExpanded.set(!personalExpanded())">
+            <span>{{ personalExpanded() ? '▾' : '▸' }} Cá nhân</span>
+          </div>
+          @if (personalExpanded()) {
+            <div class="tree-item" (click)="activeNav.set('overview')">
+              <span class="dot orange"></span>
+              <span class="tree-label">Tất cả công việc</span>
+              <span class="badge red">{{ tasks().length }}</span>
+            </div>
+            <div class="tree-item" (click)="activeNav.set('my-tasks')">
+              <span class="dot teal"></span>
+              <span class="tree-label">Việc được giao</span>
+              <span class="badge purple">{{ metrics().pendingApproval }}</span>
+            </div>
+          }
+        </div>
+
+        <div class="tree-group">
+          <div class="tree-header" (click)="companyExpanded.set(!companyExpanded())">
+            <span>{{ companyExpanded() ? '▾' : '▸' }} Blockchain Workspace</span>
+          </div>
+          @if (companyExpanded()) {
+            <div class="tree-item">
+              <span class="dot blue"></span>
+              <span class="tree-label">Smart Contract Audit</span>
+              <span class="badge green">On-chain</span>
+            </div>
+            <div class="tree-item">
+              <span class="dot amber"></span>
+              <span class="tree-label">Hardhat Local (31337)</span>
+            </div>
+          }
+        </div>
+      </div>
+
+      <div class="sidebar-footer">
+        <span>🗂 Kho lưu trữ</span>
+        <span>▾</span>
+      </div>
+    </aside>
+
+    <!-- Vùng Dashboard chính nền phong cảnh -->
+    <main class="dashboard-canvas" [style.background-image]="canvasBgImage()">
+      <div class="canvas-overlay"></div>
+
+      @if (auth.error() || apiError()) {
+        <div class="top-alert">
+          ⚠️ {{ auth.error() || apiError() }}
+        </div>
+      }
+
+      @if (activeNav() === 'reports') {
+        <app-reports-audit
+          [tasks]="tasks()"
+          [employees]="employees()"
+          (selectTask)="openTaskDetail($event)"
+        ></app-reports-audit>
+      } @else {
+      <div class="dashboard-grid">
+        <!-- Cột 1: Lời chào & Đồng hồ thời gian thực -->
+        <section class="col-greeting">
+          <div class="top-left-controls">
+            <button class="btn-customize" (click)="customizeOpen.set(!customizeOpen())">✎ Tùy chỉnh</button>
+            <button class="btn-customize" (click)="loadTasks()" title="Làm mới dữ liệu">↻</button>
+          </div>
+          <app-dashboard-customize-popover
+            [open]="customizeOpen()"
+            [prefs]="prefs()"
+            (close)="customizeOpen.set(false)"
+            (prefsChange)="updatePrefs($event)"
+          ></app-dashboard-customize-popover>
+
+          <div class="greeting-box">
+            <div class="greeting-hi">
+              Xin chào {{ auth.displayName() }}
+            </div>
+            <div class="greeting-clock">{{ currentTime() }}</div>
+            <p class="greeting-quote">
+              Không bao giờ có thang máy đi tới thành công, bạn luôn phải đi cầu thang bộ.
+            </p>
+            <span class="greeting-author">Khuyết danh</span>
+          </div>
+        </section>
+
+        <!-- Cột 2: Việc được ghim, Thống kê hôm nay & Ma trận Eisenhower -->
+        <section class="col-middle-left">
+          <!-- Thẻ 1: Danh sách công việc được ghim -->
+          @if (prefs().showPinned) {
+            <div class="widget-group">
+              <div class="widget-heading-row">
+                <span>Danh sách công việc được ghim</span>
+                <button class="btn-mini-add" (click)="pinModalOpen.set(true)" title="Ghim công việc">+ Ghim</button>
+              </div>
+              <div class="white-card pinned-card">
+                @if (pinnedTasks().length === 0) {
+                  <div class="empty-illustration">📊</div>
+                  <div class="empty-label">Không có công việc</div>
+                } @else {
+                  <div class="pinned-list">
+                    @for (pt of pinnedTasks(); track pt.id) {
+                      <div class="pinned-item" (click)="openTaskDetail(pt)">
+                        <span class="pinned-title">📌 {{ pt.title }}</span>
+                        <button class="btn-unpin" (click)="$event.stopPropagation(); togglePinTask(pt.id)" title="Bỏ ghim">✕</button>
+                      </div>
+                    }
+                  </div>
+                }
+              </div>
+            </div>
+          }
+
+          <!-- Thẻ 2: Số lượng công việc hôm nay -->
+          @if (prefs().showTodayStats) {
+            <div class="widget-group">
+              <div class="widget-heading-row">
+                <span>Số lượng công việc hôm nay</span>
+                <span class="sub-link">Hôm nay</span>
+              </div>
+              <div class="white-card stat-list-card">
+                <div class="stat-row clickable" (click)="openStatDetail('overdue')">
+                  <span>🕒 Quá hạn</span>
+                  <strong class="txt-red">{{ metrics().overdue }}</strong>
+                </div>
+                <div class="stat-row clickable" (click)="openStatDetail('dueToday')">
+                  <span>📅 Đến hạn hôm nay</span>
+                  <strong class="txt-orange">{{ metrics().dueToday }}</strong>
+                </div>
+                <div class="stat-row clickable" (click)="openStatDetail('dueSoon')">
+                  <span>⏳ Sắp đến hạn</span>
+                  <strong class="txt-amber">{{ metrics().dueSoon }}</strong>
+                </div>
+                <div class="stat-row clickable" (click)="openStatDetail('pendingApproval')">
+                  <span>✔ Chờ duyệt</span>
+                  <strong class="txt-purple">{{ metrics().pendingApproval }}</strong>
+                </div>
+                <div class="stat-row clickable" (click)="openStatDetail('needAssign')">
+                  <span>📌 Cần giao</span>
+                  <strong class="txt-blue">{{ metrics().needAssign }}</strong>
+                </div>
+              </div>
+            </div>
+          }
+
+          <!-- Thẻ 3: Ma trận Eisenhower -->
+          @if (prefs().showEisenhower) {
+            <div class="widget-group">
+              <div class="widget-heading-row">
+                <span>Phân loại theo Eisenhower</span>
+                <span class="sub-link">7 ngày gần đây ▾</span>
+              </div>
+              <div class="white-card eisenhower-card">
+                <div class="eis-col-headers">
+                  <span></span>
+                  <span>Khẩn cấp</span>
+                  <span>Không khẩn cấp</span>
+                </div>
+                <div class="eis-grid">
+                  <div class="eis-row-label">Quan trọng</div>
+                  <div class="eis-cell pink clickable" (click)="openStatDetail('overdue')">
+                    <strong>{{ eisenhower().doNow }}</strong>
+                    <span>Cần làm ngay</span>
+                  </div>
+                  <div class="eis-cell peach clickable" (click)="openStatDetail('dueSoon')">
+                    <strong>{{ eisenhower().schedule }}</strong>
+                    <span>Lên lịch làm sau</span>
+                  </div>
+
+                  <div class="eis-row-label">Không quan trọng</div>
+                  <div class="eis-cell yellow clickable" (click)="openStatDetail('needAssign')">
+                    <strong>{{ eisenhower().delegate }}</strong>
+                    <span>Giao cho người phù hợp</span>
+                  </div>
+                  <div class="eis-cell mint clickable" (click)="openStatDetail('completed')">
+                    <strong>{{ eisenhower().eliminate }}</strong>
+                    <span>Đã hoàn thành</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          }
+        </section>
+
+        <!-- Cột 3: 3 biểu đồ Donut thống kê -->
+        @if (prefs().showDonuts) {
+          <section class="col-donuts">
+            <app-donut-card title="Việc liên quan đến tôi" [segments]="relatedDonut()"></app-donut-card>
+            <app-donut-card title="Việc tôi giao" [segments]="assignedByMeDonut()"></app-donut-card>
+            <app-donut-card title="Việc của tôi" [segments]="myTasksDonut()"></app-donut-card>
+          </section>
+        }
+
+        <!-- Cột 4: Danh sách thẻ việc cần làm bên phải -->
+        @if (prefs().showTodoList) {
+          <section class="col-task-list">
+          <div class="widget-heading-row">
+            <span class="list-title">
+              Danh sách việc cần làm
+              <span class="count-pill">{{ filteredTasks().length }}</span>
+            </span>
+            <span class="sub-link">30 ngày ▾</span>
+          </div>
+
+          <div class="task-cards-scroll">
+            @if (!auth.isAuthenticated()) {
+              <div class="white-card connect-prompt">
+                <p>Kết nối ví <strong>MetaMask</strong> để tải công việc từ PostgreSQL và kiểm chứng trên Blockchain.</p>
+                <button class="btn-connect-inline" (click)="connectWallet()">🦊 Kết nối MetaMask ngay</button>
+              </div>
+            } @else if (loadingTasks()) {
+              <div class="white-card connect-prompt">Đang tải danh sách công việc...</div>
+            } @else if (filteredTasks().length === 0) {
+              <div class="white-card connect-prompt">
+                <p>Chưa có công việc nào.</p>
+                <button class="btn-connect-inline" (click)="openCreateModal()">+ Tạo công việc đầu tiên</button>
+              </div>
+            } @else {
+              @for (task of filteredTasks(); track task.id) {
+                <div class="todo-card" (click)="openTaskDetail(task)">
+                  <div class="todo-card-top" [class]="cardHeaderClass(task)">
+                    <span>{{ cardHeaderLabel(task) }}</span>
+                    <span class="todo-code">{{ task.code }}</span>
+                  </div>
+                  <div class="todo-card-body">
+                    <div class="todo-title">{{ task.title }}</div>
+                    <div class="todo-meta">
+                      <span class="avatar-chip">
+                        <span class="avatar-circle">{{ (task.assigneeWallet || task.creatorWallet).slice(2, 4).toUpperCase() }}</span>
+                        <span>{{ shortAddr(task.assigneeWallet || task.creatorWallet) }}</span>
+                      </span>
+                      <span class="due-date">📅 {{ task.dueDate | date:'dd/MM/yyyy' }}</span>
+                    </div>
+                    <div class="todo-footer">
+                      <span class="prio-mini" [class]="'pm-' + task.priority">{{ priorityLabel(task.priority) }}</span>
+                      <span class="subtask-mini">◔ {{ getSubtaskProgress(task) }}</span>
+                      <span class="chain-status" [class.synced]="task.isSyncedOnChain">
+                        {{ task.isSyncedOnChain ? '⛓ On-chain' : '⏳ Chưa đồng bộ' }}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              }
+            }
+          </div>
+        </section>
+        }
+      </div>
+      }
+    </main>
+  </div>
+</div>
+
+<!-- Modal Tạo mới / Chỉnh sửa / Nhân bản công việc -->
+<app-task-form-modal
+  [open]="formModalOpen()"
+  [editingTask]="editingTask()"
+  [duplicateFrom]="duplicateFrom()"
+  [saving]="savingForm()"
+  [errorMsg]="formError()"
+  (close)="formModalOpen.set(false)"
+  (submitForm)="handleFormSubmit($event)"
+></app-task-form-modal>
+
+<!-- Modal Chọn công việc ghim lên Tổng quan -->
+<app-add-pinned-task-modal
+  [open]="pinModalOpen()"
+  [tasks]="tasks()"
+  [pinnedIds]="pinnedIds()"
+  (close)="pinModalOpen.set(false)"
+  (togglePin)="togglePinTask($event)"
+></app-add-pinned-task-modal>
+
+<!-- Modal Xem danh sách chi tiết theo thống kê -->
+<app-dashboard-detail-modal
+  [open]="detailModalOpen()"
+  [title]="detailModalTitle()"
+  [tasks]="detailModalTasks()"
+  (close)="detailModalOpen.set(false)"
+  (selectTask)="selectFromDetailModal($event)"
+></app-dashboard-detail-modal>
+
+<!-- Drawer Chi tiết công việc & Kiểm chứng Blockchain -->
+<app-task-detail-drawer
+  [task]="selectedTask()"
+  [currentWallet]="auth.wallet()"
+  [currentAuthorName]="auth.displayName()"
+  [isPinned]="selectedTask() ? pinnedIds().includes(selectedTask()!.id) : false"
+  [employees]="employees()"
+  [busy]="drawerBusy()"
+  [verifying]="verifying()"
+  [actionError]="drawerError()"
+  [verification]="verificationResult()"
+  (close)="selectedTask.set(null)"
+  (editTask)="openEditModal($event)"
+  (duplicateTask)="openDuplicateModal($event)"
+  (togglePin)="togglePinTask($event)"
+  (assign)="handleAssign($event)"
+  (handover)="handleHandover($event)"
+  (accept)="handleAccept($event)"
+  (decline)="handleDecline($event)"
+  (submitWork)="handleSubmitWork($event)"
+  (approve)="handleApprove($event)"
+  (reject)="handleReject($event)"
+  (cancel)="handleCancel($event)"
+  (verify)="handleVerify($event)"
+></app-task-detail-drawer>
+}

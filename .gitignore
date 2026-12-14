@@ -1,0 +1,26 @@
+# .NET build output
+**/bin/
+**/obj/
+
+# IDE and user settings
+.vs/
+.idea/
+*.user
+*.suo
+
+# Node and frontend output
+node_modules/
+dist/
+.angular/
+
+# Local configuration and secrets
+.env
+.env.*
+!.env.example
+TaskManagement.Host/appsettings.json
+TaskManagement.Host/appsettings.Development.json
+TaskManagement.Host/appsettings.Local.json
+
+# System files
+.DS_Store
+Thumbs.db
