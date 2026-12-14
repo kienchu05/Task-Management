@@ -1,8 +1,7 @@
-import { Component, EventEmitter, Input, Output, inject } from '@angular/core';
+import { Component, EventEmitter, Input, Output } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { EmployeeDto, TaskPriority, VerificationResultDto, WorkTaskResponse, WorkTaskStatus } from '../../core/models/task.models';
-import { TaskService } from '../../core/services/task.service';
 
 @Component({
   selector: 'app-task-detail-drawer',
@@ -141,20 +140,9 @@ import { TaskService } from '../../core/services/task.service';
               }
 
               @if (activeForm === 'submit') {
-                <div class="inline-form-col">
-                  <div class="upload-row">
-                    <label class="btn-upload">
-                      📎 {{ uploadingProof ? 'Đang tải tệp & băm CID...' : 'Chọn tệp minh chứng (PDF/Word/Ảnh)' }}
-                      <input type="file" hidden (change)="onFileSelected($event)" [disabled]="uploadingProof" />
-                    </label>
-                    @if (uploadedCid) {
-                      <span class="cid-pill" title="IPFS CID tự động tạo">CID: {{ uploadedCid.slice(0, 14) }}...</span>
-                    }
-                  </div>
-                  <div class="inline-form">
-                    <input [(ngModel)]="proofInput" placeholder="Hoặc dán link kết quả / IPFS CID (ipfs://...)" />
-                    <button class="btn-green" [disabled]="busy || !proofInput.trim()" (click)="onSubmitWork()">Gửi nghiệm thu</button>
-                  </div>
+                <div class="inline-form">
+                  <input [(ngModel)]="proofInput" placeholder="Nhập link kết quả công việc..." />
+                  <button class="btn-green" [disabled]="busy || !proofInput.trim()" (click)="onSubmitWork()">Gửi nghiệm thu</button>
                 </div>
               }
 
@@ -352,31 +340,6 @@ import { TaskService } from '../../core/services/task.service';
         background: #fff;
       }
       .inline-form { margin-top: 0; }
-    }
-    .upload-row {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      flex-wrap: wrap;
-    }
-    .btn-upload {
-      display: inline-block;
-      padding: 6px 10px;
-      border: 1px dashed #1d8f56;
-      background: #f0fdf4;
-      color: #15803d;
-      border-radius: 6px;
-      font-size: 12px;
-      font-weight: 600;
-      cursor: pointer;
-    }
-    .cid-pill {
-      background: #ecfdf5;
-      color: #047857;
-      padding: 3px 8px;
-      border-radius: 5px;
-      font-family: monospace;
-      font-size: 11px;
     }
     .subtasks-section {
       border-top: 1px solid #e5e7eb;
@@ -613,7 +576,6 @@ import { TaskService } from '../../core/services/task.service';
   `]
 })
 export class TaskDetailDrawerComponent {
-  private readonly taskService = inject(TaskService);
   readonly Status = WorkTaskStatus;
 
   @Input() task: WorkTaskResponse | null = null;
@@ -650,8 +612,6 @@ export class TaskDetailDrawerComponent {
   rejectReasonInput = '';
   commentInput = '';
   subtaskInput = '';
-  uploadingProof = false;
-  uploadedCid: string | null = null;
 
   get subtasks(): Array<{ id: string; title: string; done: boolean }> {
     if (!this.task) return [];
@@ -702,23 +662,6 @@ export class TaskDetailDrawerComponent {
     this.handoverWalletInput = '';
     this.handoverReasonInput = '';
     this.activeForm = null;
-  }
-
-  onFileSelected(event: Event): void {
-    const input = event.target as HTMLInputElement;
-    const file = input.files?.[0];
-    if (!file) return;
-    this.uploadingProof = true;
-    this.taskService.uploadProof(file).subscribe({
-      next: res => {
-        this.proofInput = res.proofUrl;
-        this.uploadedCid = res.ipfsCid;
-        this.uploadingProof = false;
-      },
-      error: () => {
-        this.uploadingProof = false;
-      }
-    });
   }
 
   priorityLabel(p: TaskPriority): string {

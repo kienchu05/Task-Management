@@ -131,6 +131,26 @@ public class WorkTask : BaseEntity
         MarkAsUnsynced(callerWallet);
     }
     
+    // RULE 2.3: Bàn giao công việc cho nhân viên khác (Từ Assigned / InProgress / Rejected -> Assigned)
+    public void HandoverTask(string newAssigneeWallet, string reason, string callerWallet)
+    {
+        EnsureCallerIsCreator(callerWallet);
+        if (Status is not (WorkTaskStatus.Assigned or WorkTaskStatus.InProgress or WorkTaskStatus.Rejected))
+            throw new DomainExceptions("Chỉ có thể bàn giao khi công việc đang giao, đang thực hiện hoặc bị từ chối kết quả.");
+        if (string.IsNullOrWhiteSpace(reason))
+            throw new DomainExceptions("Vui lòng nhập lý do bàn giao công việc.");
+
+        var normalizedNew = NormalizeWallet(newAssigneeWallet);
+        if (string.Equals(AssigneeWallet, normalizedNew, StringComparison.OrdinalIgnoreCase))
+            throw new DomainExceptions("Người nhận bàn giao phải khác nhân viên hiện tại.");
+
+        AssigneeWallet = normalizedNew;
+        RejectReason = $"[Bàn giao] {reason.Trim()}";
+        Status = WorkTaskStatus.Assigned;
+
+        MarkAsUnsynced(callerWallet);
+    }
+    
     // RULE 3: Nộp kết quả công việc (Từ InProgress hoặc Rejected -> Submitted)
     public void SubmitWork(string proofUrl, string callerWallet)
     {

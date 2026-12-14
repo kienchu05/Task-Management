@@ -59,6 +59,14 @@ public class WorkTaskController(IWorkTaskService workTaskService) : ControllerBa
         return Ok(result);
     }
 
+    [Authorize(Roles = "Admin")]
+    [HttpPut("{id:guid}/handover")]
+    public async Task<ActionResult<WorkTaskResponse>> Handover(Guid id, [FromBody] HandoverTaskRequest request, CancellationToken ct)
+    {
+        var result = await workTaskService.HandoverTaskAsync(id, request, CurrentWallet, ct);
+        return Ok(result);
+    }
+
     [HttpPut("{id:guid}/accept")]
     public async Task<ActionResult<WorkTaskResponse>> Accept(Guid id, CancellationToken ct)
     {

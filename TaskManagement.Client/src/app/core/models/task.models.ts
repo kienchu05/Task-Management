@@ -16,14 +16,6 @@ export enum TaskPriority {
   Urgent = 3
 }
 
-export interface UploadProofResponse {
-  fileName: string;
-  size: number;
-  contentHash: string;
-  ipfsCid: string;
-  proofUrl: string;
-}
-
 export interface TaskAuditLogDto {
   id: string;
   status: WorkTaskStatus;

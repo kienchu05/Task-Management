@@ -48,6 +48,17 @@ public class WorkTaskService(IWorkTaskRepository taskRepo, IBlockchainService bl
         return MapToResponse(task);
     }
 
+    public async Task<WorkTaskResponse> HandoverTaskAsync(Guid taskId, HandoverTaskRequest request, string callerWallet, CancellationToken ct = default)
+    {
+        var task = await GetTaskOrThrowAsync(taskId, ct);
+
+        task.HandoverTask(request.NewAssigneeWallet, request.Reason, callerWallet);
+        await SyncTaskWithBlockchainAsync(task, callerWallet, ct);
+
+        await taskRepo.SaveChangesAsync(ct);
+        return MapToResponse(task);
+    }
+
     public async Task<WorkTaskResponse> AcceptTaskAsync(Guid taskId, string callerWallet, CancellationToken ct = default)
     {
         var task = await GetTaskOrThrowAsync(taskId, ct);

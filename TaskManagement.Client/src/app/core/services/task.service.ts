@@ -5,7 +5,6 @@ import {
   CreateTaskRequest,
   PagedTasksResponse,
   UpdateTaskRequest,
-  UploadProofResponse,
   VerificationResultDto,
   WorkTaskResponse
 } from '../models/task.models';
@@ -45,12 +44,6 @@ export class TaskService {
 
   handover(id: string, newAssigneeWallet: string, reason: string): Observable<WorkTaskResponse> {
     return this.http.put<WorkTaskResponse>(`${this.baseUrl}/${id}/handover`, { newAssigneeWallet, reason });
-  }
-
-  uploadProof(file: File): Observable<UploadProofResponse> {
-    const formData = new FormData();
-    formData.append('file', file);
-    return this.http.post<UploadProofResponse>(`${this.baseUrl}/upload-proof`, formData);
   }
 
   accept(id: string): Observable<WorkTaskResponse> {
