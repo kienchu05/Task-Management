@@ -3,6 +3,7 @@
     [loading]="auth.loading()"
     [errorMsg]="auth.error()"
     (loginPassword)="loginWithPassword($event)"
+    (registerAccount)="registerAccount($event)"
     (loginWallet)="connectWallet()"
   ></app-login-screen>
 } @else {
@@ -69,6 +70,12 @@
           <span class="nav-icon">📊</span>
           <span>Báo cáo &amp; Audit</span>
         </button>
+        @if (auth.isAdmin()) {
+          <button class="nav-item" (click)="openCreateUserModal()">
+            <span class="nav-icon">➕</span>
+            <span>Tạo tài khoản mới</span>
+          </button>
+        }
       </nav>
 
       <div class="sidebar-search">
@@ -135,7 +142,7 @@
 
       @if (activeNav() === 'reports') {
         <app-reports-audit
-          [tasks]="tasks()"
+          [tasks]="filteredTasks()"
           [employees]="employees()"
           (selectTask)="openTaskDetail($event)"
         ></app-reports-audit>
@@ -281,7 +288,49 @@
               Danh sách việc cần làm
               <span class="count-pill">{{ filteredTasks().length }}</span>
             </span>
-            <span class="sub-link">30 ngày ▾</span>
+            <div class="quick-filter-btns">
+              <button type="button" class="btn-qf" (click)="quickFilterToday()">Hôm nay</button>
+              <button type="button" class="btn-qf" (click)="quickFilterThisMonth()">Tháng này</button>
+              @if (hasActiveFilter()) {
+                <button type="button" class="btn-qf clear" (click)="clearFilters()">✕ Xóa lọc</button>
+              }
+            </div>
+          </div>
+
+          <!-- Bộ lọc công việc theo khoảng Từ ngày - Đến ngày và Nhân viên -->
+          <div class="filter-bar">
+            <label class="filter-field">
+              <span>Từ ngày</span>
+              <input
+                type="date"
+                class="filter-input"
+                [ngModel]="filterFromDate()"
+                (ngModelChange)="filterFromDate.set($event)"
+              />
+            </label>
+            <label class="filter-field">
+              <span>Đến ngày</span>
+              <input
+                type="date"
+                class="filter-input"
+                [ngModel]="filterToDate()"
+                (ngModelChange)="filterToDate.set($event)"
+              />
+            </label>
+            @if (auth.isAdmin()) {
+              <select
+                class="filter-input filter-emp"
+                title="Lọc theo nhân viên"
+                [ngModel]="filterEmployee()"
+                (ngModelChange)="filterEmployee.set($event)"
+              >
+                <option value="">Tất cả nhân viên</option>
+                <option value="unassigned">Chưa giao</option>
+                @for (emp of employees(); track emp.id) {
+                  <option [value]="emp.walletAddress">{{ emp.fullName }}</option>
+                }
+              </select>
+            }
           </div>
 
           <div class="task-cards-scroll">
@@ -362,6 +411,16 @@
   (selectTask)="selectFromDetailModal($event)"
 ></app-dashboard-detail-modal>
 
+<!-- Modal Tạo tài khoản mới (Admin) -->
+<app-create-user-modal
+  [open]="createUserModalOpen()"
+  [saving]="creatingUser()"
+  [errorMsg]="createUserError()"
+  [successMsg]="createUserSuccess()"
+  (close)="createUserModalOpen.set(false)"
+  (createUser)="handleCreateUser($event)"
+></app-create-user-modal>
+
 <!-- Drawer Chi tiết công việc & Kiểm chứng Blockchain -->
 <app-task-detail-drawer
   [task]="selectedTask()"
@@ -382,6 +441,7 @@
   (accept)="handleAccept($event)"
   (decline)="handleDecline($event)"
   (submitWork)="handleSubmitWork($event)"
+  (completeWork)="handleCompleteWork($event)"
   (approve)="handleApprove($event)"
   (reject)="handleReject($event)"
   (cancel)="handleCancel($event)"

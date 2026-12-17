@@ -1,4 +1,4 @@
-﻿using System.Text;
+using System.Text;
 using Microsoft.Extensions.Configuration;
 using Nethereum.Hex.HexConvertors.Extensions;
 using Nethereum.Util;
@@ -39,7 +39,7 @@ public class BlockchainService : IBlockchainService
             task.CreatorWallet.Trim().ToLowerInvariant(),
             task.AssigneeWallet?.Trim().ToLowerInvariant() ?? string.Empty,
             ((byte)task.Status).ToString(),
-            task.DueDate.ToUniversalTime().ToString("O"),
+            task.DueDate.ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ"),
             task.ResultProofUrl?.Trim() ?? string.Empty
         );
 
@@ -82,7 +82,7 @@ public class BlockchainService : IBlockchainService
         var handler = _web3.Eth.GetContractQueryHandler<GetLatestAuditFunction>();
         var result = await handler.QueryDeserializingToObjectAsync<GetLatestAuditOutputDto>(
             functionMessage,
-            _contractAddress
+                _contractAddress
         );
 
         if (!result.Exists)

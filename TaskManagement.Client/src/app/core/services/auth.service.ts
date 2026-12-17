@@ -68,6 +68,39 @@ export class AuthService {
     }
   }
 
+  async registerAccount(payload: {
+    username: string;
+    password: string;
+    fullName: string;
+    walletAddress?: string;
+  }): Promise<boolean> {
+    this._error.set(null);
+    this._loading.set(true);
+    try {
+      const authRes = await firstValueFrom(
+        this.http.post<AuthTokenResponse>(`${API_BASE_URL}/api/auth/register`, payload)
+      );
+      this.saveSession(authRes);
+      return true;
+    } catch (err: any) {
+      const msg = err?.error?.Message || err?.error?.message || 'Đăng ký tài khoản thất bại.';
+      this._error.set(msg);
+      return false;
+    } finally {
+      this._loading.set(false);
+    }
+  }
+
+  createUser(payload: {
+    username: string;
+    password: string;
+    fullName: string;
+    role: 'Admin' | 'Employee';
+    walletAddress?: string;
+  }): Observable<EmployeeDto> {
+    return this.http.post<EmployeeDto>(`${API_BASE_URL}/api/auth/users`, payload);
+  }
+
   getEmployees(): Observable<EmployeeDto[]> {
     return this.http.get<EmployeeDto[]>(`${API_BASE_URL}/api/auth/employees`);
   }

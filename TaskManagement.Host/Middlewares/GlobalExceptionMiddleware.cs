@@ -1,4 +1,4 @@
-﻿using System.Net;
+using System.Net;
 using System.Text.Json;
 using TaskManagement.Domain.Common;
 
@@ -22,6 +22,7 @@ public class GlobalExceptionMiddleware(RequestDelegate next, ILogger<GlobalExcep
             {
                 "TASK_NOT_FOUND" => HttpStatusCode.NotFound,
                 "UNAUTHORIZED_WALLET" => HttpStatusCode.Forbidden,
+                "DATA_TAMPERED" => HttpStatusCode.Conflict,
                 _ => HttpStatusCode.BadRequest //Các lỗi khác : request không hợp lệ (400)
             };
 

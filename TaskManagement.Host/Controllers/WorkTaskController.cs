@@ -88,6 +88,13 @@ public class WorkTaskController(IWorkTaskService workTaskService) : ControllerBa
         return Ok(result);
     }
 
+    [HttpPut("{id:guid}/complete")]
+    public async Task<ActionResult<WorkTaskResponse>> Complete(Guid id, CancellationToken ct)
+    {
+        var result = await workTaskService.CompleteWorkAsync(id, CurrentWallet, ct);
+        return Ok(result);
+    }
+
     [Authorize(Roles = "Admin")]
     [HttpPut("{id:guid}/approve")]
     public async Task<ActionResult<WorkTaskResponse>> Approve(Guid id, CancellationToken ct)

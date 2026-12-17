@@ -45,6 +45,93 @@ public class AuthController(
     }
 
     [AllowAnonymous]
+    [HttpPost("register")]
+    public async Task<ActionResult<AuthTokenResponse>> Register([FromBody] RegisterRequest request, CancellationToken ct)
+    {
+        var (user, error) = await CreateAppUserInternalAsync(
+            request.Username, request.Password, request.FullName, "Employee", request.WalletAddress, ct);
+        if (error is not null || user is null)
+            return BadRequest(error);
+
+        var (refreshToken, refreshExpiresAt) = jwtTokenGenerator.GenerateRefreshToken();
+        user.SetRefreshToken(refreshToken, refreshExpiresAt);
+        dbContext.Users.Add(user);
+        await dbContext.SaveChangesAsync(ct);
+
+        var tokenResponse = jwtTokenGenerator.GenerateToken(
+            user.WalletAddress, user.Role, user.Username, user.FullName, refreshToken, refreshExpiresAt);
+        return Ok(tokenResponse);
+    }
+
+    [Authorize(Roles = "Admin")]
+    [HttpPost("users")]
+    public async Task<IActionResult> CreateUser([FromBody] CreateUserRequest request, CancellationToken ct)
+    {
+        var role = string.Equals(request.Role?.Trim(), "Admin", StringComparison.OrdinalIgnoreCase)
+            ? "Admin"
+            : "Employee";
+
+        var (user, error) = await CreateAppUserInternalAsync(
+            request.Username, request.Password, request.FullName, role, request.WalletAddress, ct);
+        if (error is not null || user is null)
+            return BadRequest(error);
+
+        dbContext.Users.Add(user);
+        await dbContext.SaveChangesAsync(ct);
+
+        return Ok(new
+        {
+            user.Id,
+            user.Username,
+            user.FullName,
+            user.Role,
+            user.WalletAddress
+        });
+    }
+
+    private async Task<(AppUser? User, object? Error)> CreateAppUserInternalAsync(
+        string username,
+        string password,
+        string fullName,
+        string role,
+        string? walletAddress,
+        CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(username) || username.Trim().Length < 3)
+            return (null, new { Code = "INVALID_USERNAME", Message = "Tên đăng nhập phải có ít nhất 3 ký tự." });
+        if (string.IsNullOrWhiteSpace(password) || password.Length < 6)
+            return (null, new { Code = "INVALID_PASSWORD", Message = "Mật khẩu phải có ít nhất 6 ký tự." });
+        if (string.IsNullOrWhiteSpace(fullName))
+            return (null, new { Code = "INVALID_FULLNAME", Message = "Vui lòng nhập họ và tên." });
+
+        var normalizedUsername = username.Trim().ToLowerInvariant();
+        if (await dbContext.Users.AnyAsync(u => u.Username == normalizedUsername, ct))
+            return (null, new { Code = "DUPLICATE_USERNAME", Message = $"Tên đăng nhập '{normalizedUsername}' đã tồn tại." });
+
+        string normalizedWallet;
+        if (string.IsNullOrWhiteSpace(walletAddress))
+        {
+            // Tự động sinh địa chỉ ví Ethereum hợp lệ cho tài khoản mới
+            normalizedWallet = EthECKey.GenerateKey().GetPublicAddress().ToLowerInvariant();
+        }
+        else
+        {
+            normalizedWallet = walletAddress.Trim().ToLowerInvariant();
+            if (!normalizedWallet.StartsWith("0x") || normalizedWallet.Length != 42)
+                return (null, new { Code = "INVALID_WALLET", Message = "Địa chỉ ví Ethereum không hợp lệ (cần bắt đầu bằng 0x và dài 42 ký tự)." });
+        }
+
+        if (await dbContext.Users.AnyAsync(u => u.WalletAddress == normalizedWallet, ct))
+            return (null, new { Code = "DUPLICATE_WALLET", Message = "Địa chỉ ví này đã được gắn cho tài khoản khác." });
+
+        var tempUser = new AppUser(normalizedUsername, "", fullName, role, normalizedWallet);
+        var hasher = new PasswordHasher<AppUser>();
+        var passwordHash = hasher.HashPassword(tempUser, password);
+        var user = new AppUser(normalizedUsername, passwordHash, fullName, role, normalizedWallet);
+        return (user, null);
+    }
+
+    [AllowAnonymous]
     [HttpPost("refresh")]
     public async Task<ActionResult<AuthTokenResponse>> Refresh([FromBody] RefreshTokenRequest request, CancellationToken ct)
     {

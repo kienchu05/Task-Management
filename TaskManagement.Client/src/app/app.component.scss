@@ -559,6 +559,61 @@
   border-radius: 999px;
 }
 
+.quick-filter-btns {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.btn-qf {
+  background: rgba(255, 255, 255, 0.24);
+  border: 1px solid rgba(255, 255, 255, 0.4);
+  color: #fff;
+  border-radius: 999px;
+  padding: 2px 7px;
+  font-size: 10px;
+  font-weight: 600;
+  cursor: pointer;
+  &:hover { background: rgba(255, 255, 255, 0.38); }
+  &.clear { background: rgba(220, 38, 38, 0.85); border-color: transparent; }
+}
+
+.filter-bar {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.filter-field {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  span {
+    font-size: 10px;
+    font-weight: 600;
+    color: rgba(255, 255, 255, 0.92);
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
+  }
+}
+
+.filter-input {
+  width: 100%;
+  padding: 5px 7px;
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.94);
+  color: #1f2937;
+  font-size: 11px;
+  font-family: inherit;
+  outline: none;
+  &:focus { border-color: #1d8f56; }
+}
+
+.filter-emp {
+  grid-column: 1 / -1;
+}
+
 .task-cards-scroll {
   flex: 1;
   overflow-y: auto;

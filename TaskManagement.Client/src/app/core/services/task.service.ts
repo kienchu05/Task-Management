@@ -58,6 +58,10 @@ export class TaskService {
     return this.http.put<WorkTaskResponse>(`${this.baseUrl}/${id}/submit`, { resultProofUrl });
   }
 
+  complete(id: string): Observable<WorkTaskResponse> {
+    return this.http.put<WorkTaskResponse>(`${this.baseUrl}/${id}/complete`, {});
+  }
+
   approve(id: string): Observable<WorkTaskResponse> {
     return this.http.put<WorkTaskResponse>(`${this.baseUrl}/${id}/approve`, {});
   }

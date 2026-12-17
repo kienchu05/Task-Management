@@ -86,7 +86,14 @@ import { EmployeeDto, TaskPriority, VerificationResultDto, WorkTaskResponse, Wor
                   <button class="btn-orange" (click)="activeForm = activeForm === 'decline' ? null : 'decline'">✕ Từ chối nhận việc</button>
                 }
                 @if (isAssignee && (task.status === Status.InProgress || task.status === Status.Rejected)) {
-                  <button class="btn-green" (click)="activeForm = activeForm === 'submit' ? null : 'submit'">📤 Nộp kết quả</button>
+                  <button
+                    class="btn-green"
+                    [disabled]="busy || hasIncompleteSubtasks"
+                    [title]="hasIncompleteSubtasks ? 'Vui lòng hoàn thành hết đầu việc con trước' : ''"
+                    (click)="completeWork.emit(task.id)"
+                  >
+                    ✓ Hoàn thành công việc
+                  </button>
                 }
                 @if (isCreator && task.status === Status.Submitted) {
                   <button class="btn-green" [disabled]="busy" (click)="approve.emit(task.id)">✓ Nghiệm thu</button>
@@ -96,6 +103,12 @@ import { EmployeeDto, TaskPriority, VerificationResultDto, WorkTaskResponse, Wor
                   <button class="btn-danger" [disabled]="busy" (click)="cancel.emit(task.id)">⊘ Hủy việc</button>
                 }
               </div>
+
+              @if (isAssignee && (task.status === Status.InProgress || task.status === Status.Rejected) && hasIncompleteSubtasks) {
+                <div class="subtask-warn">
+                  ⚠ Vui lòng tích hoàn thành toàn bộ đầu việc con ({{ completedSubtasks }}/{{ subtasks.length }}) trước khi bấm Hoàn thành công việc.
+                </div>
+              }
 
               @if (activeForm === 'assign') {
                 <div class="inline-form">
@@ -174,7 +187,9 @@ import { EmployeeDto, TaskPriority, VerificationResultDto, WorkTaskResponse, Wor
                         <input type="checkbox" [checked]="st.done" (change)="onToggleSubtask(st.id)" />
                         <span [class.done]="st.done">{{ st.title }}</span>
                       </label>
-                      <button type="button" class="btn-del-st" (click)="onDeleteSubtask(st.id)">✕</button>
+                      @if (isCreator) {
+                        <button type="button" class="btn-del-st" (click)="onDeleteSubtask(st.id)" title="Xóa đầu việc con">✕</button>
+                      }
                     </div>
                   }
                 </div>
@@ -484,6 +499,16 @@ import { EmployeeDto, TaskPriority, VerificationResultDto, WorkTaskResponse, Wor
     .meta-link { color: #1d8f56; font-size: 12px; word-break: break-all; }
     .reject-box { background: #fff7ed; padding: 8px; border-radius: 6px; border: 1px solid #fed7aa; }
     .error-banner { background: #fef2f2; color: #b91c1c; padding: 8px 10px; border-radius: 6px; font-size: 12px; border: 1px solid #fecaca; }
+    .subtask-warn {
+      margin-top: 8px;
+      background: #fffbeb;
+      color: #b45309;
+      border: 1px solid #fde68a;
+      padding: 7px 10px;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 500;
+    }
     .actions-section, .verify-section, .audit-section {
       border-top: 1px solid #e5e7eb;
       padding-top: 12px;
@@ -597,6 +622,7 @@ export class TaskDetailDrawerComponent {
   @Output() accept = new EventEmitter<string>();
   @Output() decline = new EventEmitter<{ id: string; reason: string }>();
   @Output() submitWork = new EventEmitter<{ id: string; proofUrl: string }>();
+  @Output() completeWork = new EventEmitter<string>();
   @Output() approve = new EventEmitter<string>();
   @Output() reject = new EventEmitter<{ id: string; reason: string }>();
   @Output() cancel = new EventEmitter<string>();
@@ -626,6 +652,10 @@ export class TaskDetailDrawerComponent {
     return this.subtasks.filter(s => s.done).length;
   }
 
+  get hasIncompleteSubtasks(): boolean {
+    return this.subtasks.length > 0 && this.completedSubtasks < this.subtasks.length;
+  }
+
   get subtaskPercent(): number {
     const list = this.subtasks;
     if (list.length === 0) return this.task?.status === WorkTaskStatus.Approved ? 100 : 0;
@@ -647,7 +677,7 @@ export class TaskDetailDrawerComponent {
   }
 
   onDeleteSubtask(id: string): void {
-    if (!this.task) return;
+    if (!this.task || !this.isCreator) return;
     const list = this.subtasks.filter(s => s.id !== id);
     localStorage.setItem(`tm_subtasks_${this.task.id}`, JSON.stringify(list));
   }

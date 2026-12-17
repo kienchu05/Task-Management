@@ -37,6 +37,7 @@ public class WorkTask : BaseEntity
         if (dueDate <= DateTime.UtcNow)
             throw new DomainExceptions("Hạn hoàn thành phải lớn hơn thời gian hiện tại.");
 
+        Id = Guid.NewGuid();
         Code = code.Trim().ToUpperInvariant();
         Title = title.Trim();
         Description = description?.Trim();
@@ -167,6 +168,18 @@ public class WorkTask : BaseEntity
         MarkAsUnsynced(callerWallet);
     }
     
+    // RULE 3.5: Nhân viên tự xác nhận hoàn thành công việc trực tiếp (Từ InProgress hoặc Rejected -> Approved)
+    public void CompleteWork(string callerWallet)
+    {
+        EnsureCallerIsAssignee(callerWallet);
+        if (Status is not (WorkTaskStatus.InProgress or WorkTaskStatus.Rejected))
+            throw new DomainExceptions("Bạn cần xác nhận nhận việc trước khi đánh dấu hoàn thành.");
+
+        RejectReason = null;
+        Status = WorkTaskStatus.Approved;
+        MarkAsUnsynced(callerWallet);
+    }
+
     // RULE 4: Nghiệm thu công việc (Từ Submitted -> Approved)
     public void ApproveWork(string callerWallet)
     {

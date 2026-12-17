@@ -29,6 +29,7 @@ public class WorkTaskService(IWorkTaskRepository taskRepo, IBlockchainService bl
     public async Task<WorkTaskResponse> UpdateTaskAsync(Guid taskId, UpdateTaskRequest request, string callerWallet, CancellationToken ct = default)
     {
         var task = await GetTaskOrThrowAsync(taskId, ct);
+        await EnsureTaskIntegrityBeforeMutationAsync(task, ct);
 
         task.UpdateInfo(request.Title, request.Description, request.DueDate, callerWallet);
         await SyncTaskWithBlockchainAsync(task, callerWallet, ct);
@@ -40,6 +41,7 @@ public class WorkTaskService(IWorkTaskRepository taskRepo, IBlockchainService bl
     public async Task<WorkTaskResponse> AssignTaskAsync(Guid taskId, AssignTaskRequest request, string callerWallet, CancellationToken ct = default)
     {
         var task = await GetTaskOrThrowAsync(taskId, ct);
+        await EnsureTaskIntegrityBeforeMutationAsync(task, ct);
 
         task.AssignTask(request.AssigneeWallet, callerWallet);
         await SyncTaskWithBlockchainAsync(task, callerWallet, ct);
@@ -51,6 +53,7 @@ public class WorkTaskService(IWorkTaskRepository taskRepo, IBlockchainService bl
     public async Task<WorkTaskResponse> HandoverTaskAsync(Guid taskId, HandoverTaskRequest request, string callerWallet, CancellationToken ct = default)
     {
         var task = await GetTaskOrThrowAsync(taskId, ct);
+        await EnsureTaskIntegrityBeforeMutationAsync(task, ct);
 
         task.HandoverTask(request.NewAssigneeWallet, request.Reason, callerWallet);
         await SyncTaskWithBlockchainAsync(task, callerWallet, ct);
@@ -62,6 +65,7 @@ public class WorkTaskService(IWorkTaskRepository taskRepo, IBlockchainService bl
     public async Task<WorkTaskResponse> AcceptTaskAsync(Guid taskId, string callerWallet, CancellationToken ct = default)
     {
         var task = await GetTaskOrThrowAsync(taskId, ct);
+        await EnsureTaskIntegrityBeforeMutationAsync(task, ct);
 
         task.AcceptTask(callerWallet);
         await SyncTaskWithBlockchainAsync(task, callerWallet, ct);
@@ -73,6 +77,7 @@ public class WorkTaskService(IWorkTaskRepository taskRepo, IBlockchainService bl
     public async Task<WorkTaskResponse> DeclineTaskAsync(Guid taskId, DeclineTaskRequest request, string callerWallet, CancellationToken ct = default)
     {
         var task = await GetTaskOrThrowAsync(taskId, ct);
+        await EnsureTaskIntegrityBeforeMutationAsync(task, ct);
 
         task.DeclineTask(request.Reason, callerWallet);
         await SyncTaskWithBlockchainAsync(task, callerWallet, ct);
@@ -84,8 +89,21 @@ public class WorkTaskService(IWorkTaskRepository taskRepo, IBlockchainService bl
     public async Task<WorkTaskResponse> SubmitWorkAsync(Guid taskId, SubmitWorkRequest request, string callerWallet, CancellationToken ct = default)
     {
         var task = await GetTaskOrThrowAsync(taskId, ct);
+        await EnsureTaskIntegrityBeforeMutationAsync(task, ct);
 
         task.SubmitWork(request.ResultProofUrl, callerWallet);
+        await SyncTaskWithBlockchainAsync(task, callerWallet, ct);
+
+        await taskRepo.SaveChangesAsync(ct);
+        return MapToResponse(task);
+    }
+
+    public async Task<WorkTaskResponse> CompleteWorkAsync(Guid taskId, string callerWallet, CancellationToken ct = default)
+    {
+        var task = await GetTaskOrThrowAsync(taskId, ct);
+        await EnsureTaskIntegrityBeforeMutationAsync(task, ct);
+
+        task.CompleteWork(callerWallet);
         await SyncTaskWithBlockchainAsync(task, callerWallet, ct);
 
         await taskRepo.SaveChangesAsync(ct);
@@ -95,6 +113,7 @@ public class WorkTaskService(IWorkTaskRepository taskRepo, IBlockchainService bl
     public async Task<WorkTaskResponse> ApproveWorkAsync(Guid taskId, string callerWallet, CancellationToken ct = default)
     {
         var task = await GetTaskOrThrowAsync(taskId, ct);
+        await EnsureTaskIntegrityBeforeMutationAsync(task, ct);
 
         task.ApproveWork(callerWallet);
         await SyncTaskWithBlockchainAsync(task, callerWallet, ct);
@@ -106,6 +125,7 @@ public class WorkTaskService(IWorkTaskRepository taskRepo, IBlockchainService bl
     public async Task<WorkTaskResponse> RejectWorkAsync(Guid taskId, RejectWorkRequest request, string callerWallet, CancellationToken ct = default)
     {
         var task = await GetTaskOrThrowAsync(taskId, ct);
+        await EnsureTaskIntegrityBeforeMutationAsync(task, ct);
 
         task.RejectWork(request.Reason, callerWallet);
         await SyncTaskWithBlockchainAsync(task, callerWallet, ct);
@@ -117,6 +137,7 @@ public class WorkTaskService(IWorkTaskRepository taskRepo, IBlockchainService bl
     public async Task<WorkTaskResponse> CancelTaskAsync(Guid taskId, string callerWallet, CancellationToken ct = default)
     {
         var task = await GetTaskOrThrowAsync(taskId, ct);
+        await EnsureTaskIntegrityBeforeMutationAsync(task, ct);
 
         task.CancelTask(callerWallet);
         await SyncTaskWithBlockchainAsync(task, callerWallet, ct);
@@ -179,6 +200,27 @@ public class WorkTaskService(IWorkTaskRepository taskRepo, IBlockchainService bl
             OnChainTimestamp: DateTimeOffset.FromUnixTimeSeconds(onChainAudit.Timestamp).UtcDateTime,
             VerificationMessage: message
         );
+    }
+
+    // Kiểm tra toàn vẹn với Blockchain trước mọi thao tác thay đổi để chặn ghi đè dữ liệu bị sửa lén
+    private async Task EnsureTaskIntegrityBeforeMutationAsync(WorkTask task, CancellationToken ct)
+    {
+        if (!task.IsSyncedOnChain) return;
+
+        var recalculatedHash = blockchainService.ComputeTaskDataHash(task);
+        var onChainAudit = await blockchainService.GetLatestAuditFromChainAsync(task.Id, ct);
+
+        bool isAuthentic = onChainAudit.Exists
+                           && string.Equals(recalculatedHash, onChainAudit.DataHash, StringComparison.OrdinalIgnoreCase)
+                           && task.Status == onChainAudit.Status;
+
+        if (!isAuthentic)
+        {
+            throw new DomainExceptions(
+                "PHÁT HIỆN GIAN LẬN: Dữ liệu công việc trong cơ sở dữ liệu không khớp với Blockchain!",
+                "DATA_TAMPERED"
+            );
+        }
     }
 
     // Helper: Tính Hash và gọi Smart Contract

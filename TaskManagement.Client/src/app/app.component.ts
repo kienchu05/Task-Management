@@ -22,6 +22,7 @@ import {
 } from './shared/dashboard-customize-popover/dashboard-customize-popover.component';
 import { DashboardDetailModalComponent } from './shared/dashboard-detail-modal/dashboard-detail-modal.component';
 import { ReportsAuditComponent } from './shared/reports-audit/reports-audit.component';
+import { CreateUserModalComponent } from './shared/create-user-modal/create-user-modal.component';
 
 const DEFAULT_PREFS: DashboardPreferences = {
   bgId: 'mountain',
@@ -45,7 +46,8 @@ const DEFAULT_PREFS: DashboardPreferences = {
     AddPinnedTaskModalComponent,
     DashboardCustomizePopoverComponent,
     DashboardDetailModalComponent,
-    ReportsAuditComponent
+    ReportsAuditComponent,
+    CreateUserModalComponent
   ],
   templateUrl: './app.component.html',
   styleUrl: './app.component.scss'
@@ -59,6 +61,9 @@ export class AppComponent implements OnInit, OnDestroy {
   activeNav = signal<'overview' | 'my-tasks' | 'assigned-by-me' | 'reports'>('overview');
   searchQuery = signal<string>('');
   sidebarSearch = signal<string>('');
+  filterFromDate = signal<string>('');   // Lọc từ ngày (YYYY-MM-DD)
+  filterToDate = signal<string>('');     // Lọc đến ngày (YYYY-MM-DD)
+  filterEmployee = signal<string>('');   // Lọc theo ví nhân viên ('unassigned' hoặc wallet)
   personalExpanded = signal<boolean>(true);
   companyExpanded = signal<boolean>(true);
 
@@ -88,6 +93,12 @@ export class AppComponent implements OnInit, OnDestroy {
   detailModalTitle = signal<string>('');
   detailModalTasks = signal<WorkTaskResponse[]>([]);
 
+  // Modal tạo tài khoản cho Admin
+  createUserModalOpen = signal<boolean>(false);
+  creatingUser = signal<boolean>(false);
+  createUserError = signal<string | null>(null);
+  createUserSuccess = signal<string | null>(null);
+
   pinnedTasks = computed(() => {
     const ids = new Set(this.pinnedIds());
     return this.tasks().filter(t => ids.has(t.id));
@@ -104,17 +115,33 @@ export class AppComponent implements OnInit, OnDestroy {
   verifying = signal<boolean>(false);
   verificationResult = signal<VerificationResultDto | null>(null);
 
-  // Danh sách công việc đã lọc theo menu và từ khóa
+  // Danh sách công việc đã lọc theo menu, từ khóa, ngày, tháng và nhân viên
   filteredTasks = computed(() => {
     const q = this.searchQuery().trim().toLowerCase();
     const nav = this.activeNav();
     const wallet = this.auth.wallet()?.toLowerCase();
+    const fFrom = this.filterFromDate();
+    const fTo = this.filterToDate();
+    const fEmp = this.filterEmployee().toLowerCase();
     let list = this.tasks();
 
     if (nav === 'my-tasks' && wallet) {
       list = list.filter(t => t.assigneeWallet?.toLowerCase() === wallet);
     } else if (nav === 'assigned-by-me' && wallet) {
       list = list.filter(t => t.creatorWallet.toLowerCase() === wallet);
+    }
+
+    if (fEmp === 'unassigned') {
+      list = list.filter(t => !t.assigneeWallet);
+    } else if (fEmp) {
+      list = list.filter(t => t.assigneeWallet?.toLowerCase() === fEmp);
+    }
+
+    if (fFrom) {
+      list = list.filter(t => this.toLocalDateKey(t.dueDate) >= fFrom);
+    }
+    if (fTo) {
+      list = list.filter(t => this.toLocalDateKey(t.dueDate) <= fTo);
     }
 
     if (q) {
@@ -127,6 +154,8 @@ export class AppComponent implements OnInit, OnDestroy {
     }
     return list;
   });
+
+  hasActiveFilter = computed(() => !!(this.filterFromDate() || this.filterToDate() || this.filterEmployee()));
 
   // Số liệu thống kê công việc hôm nay
   metrics = computed(() => {
@@ -219,6 +248,43 @@ export class AppComponent implements OnInit, OnDestroy {
       this.loadTasks();
       this.loadEmployees();
     }
+  }
+
+  async registerAccount(e: { username: string; password: string; fullName: string; walletAddress?: string }): Promise<void> {
+    const ok = await this.auth.registerAccount(e);
+    if (ok) {
+      this.loadTasks();
+      this.loadEmployees();
+    }
+  }
+
+  openCreateUserModal(): void {
+    this.createUserError.set(null);
+    this.createUserSuccess.set(null);
+    this.createUserModalOpen.set(true);
+  }
+
+  handleCreateUser(payload: {
+    username: string;
+    password: string;
+    fullName: string;
+    role: 'Admin' | 'Employee';
+    walletAddress?: string;
+  }): void {
+    this.creatingUser.set(true);
+    this.createUserError.set(null);
+    this.createUserSuccess.set(null);
+    this.auth.createUser(payload).subscribe({
+      next: created => {
+        this.creatingUser.set(false);
+        this.createUserSuccess.set(`Đã tạo tài khoản "${created.username}" (${created.fullName}) — Ví: ${created.walletAddress}`);
+        this.loadEmployees();
+      },
+      error: err => {
+        this.creatingUser.set(false);
+        this.createUserError.set(err?.error?.Message || err?.error?.message || 'Không thể tạo tài khoản.');
+      }
+    });
   }
 
   async connectWallet(): Promise<void> {
@@ -354,6 +420,32 @@ export class AppComponent implements OnInit, OnDestroy {
     this.openTaskDetail(task);
   }
 
+  quickFilterToday(): void {
+    const today = this.toLocalDateKey(new Date().toISOString());
+    this.filterFromDate.set(today);
+    this.filterToDate.set(today);
+  }
+
+  quickFilterThisMonth(): void {
+    const now = new Date();
+    const firstDay = new Date(now.getFullYear(), now.getMonth(), 1);
+    const lastDay = new Date(now.getFullYear(), now.getMonth() + 1, 0);
+    this.filterFromDate.set(this.toLocalDateKey(firstDay.toISOString()));
+    this.filterToDate.set(this.toLocalDateKey(lastDay.toISOString()));
+  }
+
+  clearFilters(): void {
+    this.filterFromDate.set('');
+    this.filterToDate.set('');
+    this.filterEmployee.set('');
+  }
+
+  private toLocalDateKey(iso: string): string {
+    const d = new Date(iso);
+    const pad = (n: number) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  }
+
   private loadStoredJson<T>(key: string, fallback: T): T {
     try {
       const raw = localStorage.getItem(key);
@@ -431,6 +523,10 @@ export class AppComponent implements OnInit, OnDestroy {
     this.runDrawerAction(() => this.taskService.submit(e.id, e.proofUrl));
   }
 
+  handleCompleteWork(id: string): void {
+    this.runDrawerAction(() => this.taskService.complete(id));
+  }
+
   handleApprove(id: string): void {
     this.runDrawerAction(() => this.taskService.approve(id));
   }
@@ -485,6 +581,9 @@ export class AppComponent implements OnInit, OnDestroy {
 
   shortAddr(addr?: string | null): string {
     if (!addr) return 'Chưa giao';
+    const emp = this.employees().find(e => e.walletAddress.toLowerCase() === addr.toLowerCase());
+    if (emp) return emp.fullName;
+    if (this.auth.wallet()?.toLowerCase() === addr.toLowerCase()) return this.auth.displayName();
     return `${addr.slice(0, 6)}...${addr.slice(-4)}`;
   }
 
@@ -531,7 +630,8 @@ export class AppComponent implements OnInit, OnDestroy {
     let approved = 0;
     let submitted = 0;
     let rejected = 0;
-    let inProgress = 0;
+    let assignedOrActive = 0;
+    let waitingAssign = 0;
     let overdue = 0;
 
     for (const t of list) {
@@ -539,19 +639,25 @@ export class AppComponent implements OnInit, OnDestroy {
         approved++;
       } else if (t.status === WorkTaskStatus.Submitted) {
         submitted++;
-      } else if (t.status === WorkTaskStatus.Rejected) {
+      } else if (t.status === WorkTaskStatus.Rejected || t.status === WorkTaskStatus.Declined) {
         rejected++;
       } else if (t.status !== WorkTaskStatus.Cancelled) {
-        if (new Date(t.dueDate).getTime() < now) overdue++;
-        else inProgress++;
+        if (new Date(t.dueDate).getTime() < now) {
+          overdue++;
+        } else if (t.status === WorkTaskStatus.Created) {
+          waitingAssign++;
+        } else {
+          assignedOrActive++;
+        }
       }
     }
 
     return [
       { label: 'Hoàn thành', count: approved, color: '#22c55e' },
       { label: 'Chờ duyệt', count: submitted, color: '#8b5cf6' },
+      { label: 'Đã giao / Đang làm', count: assignedOrActive, color: '#3b82f6' },
+      { label: 'Mới tạo (Chờ giao)', count: waitingAssign, color: '#6b7280' },
       { label: 'Từ chối', count: rejected, color: '#f59e0b' },
-      { label: 'Chưa hoàn thành', count: inProgress, color: '#6b7280' },
       { label: 'Quá hạn', count: overdue, color: '#ef4444' }
     ];
   }

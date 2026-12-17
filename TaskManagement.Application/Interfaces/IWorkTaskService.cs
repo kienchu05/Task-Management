@@ -13,6 +13,7 @@ public interface IWorkTaskService
     Task<WorkTaskResponse> AcceptTaskAsync(Guid taskId, string callerWallet, CancellationToken ct = default);
     Task<WorkTaskResponse> DeclineTaskAsync(Guid taskId, DeclineTaskRequest request, string callerWallet, CancellationToken ct = default);
     Task<WorkTaskResponse> SubmitWorkAsync(Guid taskId, SubmitWorkRequest request, string callerWallet, CancellationToken ct = default);
+    Task<WorkTaskResponse> CompleteWorkAsync(Guid taskId, string callerWallet, CancellationToken ct = default);
     Task<WorkTaskResponse> ApproveWorkAsync(Guid taskId, string callerWallet, CancellationToken ct = default);
     Task<WorkTaskResponse> RejectWorkAsync(Guid taskId, RejectWorkRequest request, string callerWallet, CancellationToken ct = default);
     Task<WorkTaskResponse> CancelTaskAsync(Guid taskId, string callerWallet, CancellationToken ct = default);
